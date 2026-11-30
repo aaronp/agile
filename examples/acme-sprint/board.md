@@ -1,4 +1,6 @@
 ---
+version: 1
+theme: paper
 effects.complete: random
 ---
 # Acme · Sprint 14
@@ -18,7 +20,6 @@ Download the current markdown, named after the **board title**.
 
 ### Keyboard moves between columns
 - id: t-02
-- owner:
 - tags: a11y, feature
 - history:
   - Backlog @ 2026-10-20T14:30:00Z
@@ -44,7 +45,7 @@ Download the current markdown, named after the **board title**.
 - history:
   - To Do @ 2026-10-23T16:20:00Z by Sam
 
-## Doing
+## Doing <!-- warn: 1, max: 4 -->
 
 ### Tune ocean wake strength
 - id: t-05

@@ -89,6 +89,7 @@ Run the tests on every push.
 | `---` … `---` | Optional front matter, first thing in the file (see below). |
 | `# <title>` | **Required**, once: the board's name. Only blank lines may follow it before the first column. |
 | `## <column>` | A column, left to right in file order. Names may repeat, but history then can't tell them apart. |
+| `## <column> <!-- warn: 3, max: 5 -->` | Optional limits (either or both): over `warn` tasks the column shows amber, over `max` red. Set them from the column's count button. |
 | `## Archive <!-- archive -->` | Optional, last: completed tasks, oldest first. Hidden from the board, shown in the Archive view. |
 | `### <task title>` | A task in the column above it, top to bottom in file order. One line. |
 

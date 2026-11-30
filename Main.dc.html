@@ -58,6 +58,9 @@ body{margin:0}
 .kb-board{display:flex;align-items:flex-start;gap:var(--col-gap);padding:18px 20px 40px;overflow:auto;min-height:0}
 .kb-locked{opacity:.45;pointer-events:none;filter:grayscale(.4)}
 .kb-col{flex:none;width:var(--col-w);display:flex;flex-direction:column;gap:var(--gap);padding:var(--col-pad);border-radius:var(--radius);background:var(--surface);border:var(--col-border)}
+.kb-col-warn{box-shadow:inset 0 0 0 2px #e0a100;background:color-mix(in srgb,var(--surface) 82%,#f5b400)}
+.kb-col-max{box-shadow:inset 0 0 0 2px #d32f2f;background:color-mix(in srgb,var(--surface) 82%,#e53935)}
+.kb-limits{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kb-col-head{display:flex;align-items:center;gap:4px;min-height:36px;color:var(--col-head-fg);text-shadow:var(--col-head-shadow)}
 .kb-col-name{flex:1;min-width:0;border:1px solid transparent;background:transparent;font-weight:600;font-family:var(--font-title);font-size:15px;padding:4px 6px;border-radius:var(--radius);text-shadow:var(--glow)}
 .kb-col-name:hover{border-color:var(--line)}
@@ -383,7 +386,7 @@ a.kb-menu-item{color:inherit;text-decoration:none}
             <div class="kb-col-ph" style="{{col.phStyle}}"></div>
           </sc-if>
           <sc-if value="{{col.isColumn}}" hint-placeholder-val="{{ true }}">
-            <div class="kb-col" data-col-drop="{{col.id}}">
+            <div class="{{col.colClass}}" data-col-drop="{{col.id}}">
               <div class="kb-col-head">
                 <button class="kb-icon kb-grip" aria-label="{{col.gripLabel}}" onPointerDown="{{col.onGrip}}">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"></circle><circle cx="15" cy="6" r="1.6"></circle><circle cx="9" cy="12" r="1.6"></circle><circle cx="15" cy="12" r="1.6"></circle><circle cx="9" cy="18" r="1.6"></circle><circle cx="15" cy="18" r="1.6"></circle></svg>
@@ -709,7 +712,11 @@ a.kb-menu-item{color:inherit;text-decoration:none}
           <h2 id="kb-coldlg-h">{{colDialog.title}}</h2>
           <button class="kb-icon" aria-label="Close" onClick="{{colDialog.close}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
-        <p class="kb-muted kb-small">Add task puts a new task at the top of this column.<sc-if value="{{colDialog.hasTasks}}" hint-placeholder-val="{{ true }}"> Mark all done moves every task in it to the archive (see the Archive view). Clear deletes them all. Undo brings them back.</sc-if></p>
+        <p class="kb-muted kb-small">Add task puts a new task at the top of this column.<sc-if value="{{colDialog.hasTasks}}" hint-placeholder-val="{{ true }}"> Mark all done moves every task in it to the archive (see the Archive view). Clear deletes them all. Undo brings them back.</sc-if> Over the warning level the column turns amber; over the max, red. Leave empty for no limit.</p>
+        <div class="kb-limits">
+          <label class="kb-field"><span>Warn over</span><input type="number" min="0" step="1" inputmode="numeric" value="{{colDialog.warnValue}}" onChange="{{colDialog.onWarn}}"></label>
+          <label class="kb-field"><span>Max</span><input type="number" min="0" step="1" inputmode="numeric" value="{{colDialog.maxValue}}" onChange="{{colDialog.onMax}}"></label>
+        </div>
         <div class="kb-actions">
           <button class="kb-btn" data-kb-coladd="{{uid}}" onClick="{{colDialog.onAdd}}">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
@@ -932,7 +939,12 @@ const Column = T.Object({
     example: 'Doing', minLength: 1, pattern: SINGLE_LINE, patternHint: 'must be one line', refine: noOuterSpace,
   }),
   tasks: T.Array(Task, { doc: 'Cards in display order, top to bottom.' }),
+  warn: T.Custom({ doc: 'Over this many tasks the column shows amber (0 = off). Written as "## Doing <!-- warn: 3, max: 5 -->".', example: 3, validate: (v, path) => checkLimit(v, path) }),
+  max: T.Custom({ doc: 'Over this many tasks the column shows red (0 = off). Written with warn in the heading comment.', example: 5, validate: (v, path) => checkLimit(v, path) }),
 }, { doc: 'A swimlane; column order is board.columns order.' });
+function checkLimit(v, path) { if (!Number.isInteger(v) || v < 0) fail(`${path}: must be a whole number, 0 or more`); }
+/** 'max' when over the max, 'warn' when over the warning, else ''. */
+const columnLevel = (col) => (col.max > 0 && col.tasks.length > col.max ? 'max' : col.warn > 0 && col.tasks.length > col.warn ? 'warn' : '');
 
 /**
  * Board-level settings, written as YAML-style front matter at the top of the file:
@@ -1216,10 +1228,17 @@ function parseBoard(src) {
         col = archive;
         return;
       }
-      const name = m[1].trim();
+      const limits = { warn: 0, max: 0 };
+      const lm = /^(.*?)\s*<!--(.*)-->$/.exec(m[1]);
+      for (const part of lm === null ? [] : lm[2].split(',')) {
+        const kv = /^\s*(warn|max):\s*(\d+)\s*$/.exec(part);
+        if (kv === null) at(i, `column comments look like "<!-- warn: 3, max: 5 -->"`);
+        limits[kv[1]] = Number(kv[2]);
+      }
+      const name = (lm === null ? m[1] : lm[1]).trim();
       if (name === '') at(i, 'column name is empty');
-      if (/<!--/.test(name)) at(i, `column headings are plain names; remove the "<!-- … -->" comment from "${name}"`);
-      col = { id: `c${columns.length + 1}`, name, tasks: [] };
+      if (/<!--/.test(name)) at(i, `column headings take one comment, like "## Doing <!-- warn: 3, max: 5 -->"`);
+      col = { id: `c${columns.length + 1}`, name, tasks: [], ...limits };
       columns.push(col);
       return;
     }
@@ -1319,7 +1338,8 @@ function serializeBoard(board) {
   const out = ['---', ...front, '---'];
   out.push(`# ${board.title}`, '');
   for (const col of board.columns) {
-    out.push(`## ${col.name}`, '');
+    const limits = ['warn', 'max'].filter((k) => col[k] > 0).map((k) => `${k}: ${col[k]}`).join(', ');
+    out.push(`## ${col.name}${limits === '' ? '' : ` <!-- ${limits} -->`}`, '');
     for (const t of col.tasks) out.push(...serializeTask(t));
   }
   if (board.archive.length > 0) {
@@ -1535,8 +1555,10 @@ function setEffect(board, event, choice) {
 
 function addColumn(board, name) {
   const id = nextColumnId(board);
-  return { board: withColumns(board, [...board.columns, { id, name, tasks: [] }]), id };
+  return { board: withColumns(board, [...board.columns, { id, name, tasks: [], warn: 0, max: 0 }]), id };
 }
+/** key is 'warn' or 'max'; 0 turns it off. */
+const setColumnLimit = (board, colId, key, n) => withColumns(board, board.columns.map((c) => (c.id === colId ? { ...c, [key]: n } : c)));
 function renameColumn(board, colId, name) {
   const old = findColumn(board, colId).name;
   const badge = board.settings.badge?.map((b) => (b.column === old ? { ...b, column: name } : b)) ?? null; // the badge follows the rename
@@ -1608,7 +1630,7 @@ function boardAt(board, at) {
     const then = { ...task, owner: last.owner, history: past };
     if (last.column === 'Archive') { archive.push(then); continue; }
     let col = columns.find((c) => c.name === last.column);
-    if (col === undefined) { col = { id: `c${columns.length + 1}`, name: last.column, tasks: [] }; columns.push(col); }
+    if (col === undefined) { col = { id: `c${columns.length + 1}`, name: last.column, tasks: [], warn: 0, max: 0 }; columns.push(col); }
     col.tasks.push(then);
   }
   const ids = new Set([...columns.flatMap((c) => c.tasks), ...archive].map((x) => x.id));
@@ -3957,12 +3979,13 @@ class Component extends DCLogic {
       const hidden = col.tasks.length - visible.length;
       const view = {
         isPlaceholder: false, isColumn: true, id: col.id,
+        colClass: ['kb-col', ...(columnLevel(col) === '' ? [] : [`kb-col-${columnLevel(col)}`])].join(' '),
         nameValue: nameKey in s.drafts ? s.drafts[nameKey] : col.name,
         nameRef: `${this.uid}.${col.id}`,
         nameError: s.fieldErrors[nameKey] ?? null,
         countLabel: hidden > 0 ? `${visible.length}/${col.tasks.length}` : String(col.tasks.length),
-        countActionLabel: `${col.tasks.length} tasks in ${col.name}: add a task, mark all done or clear`,
-        countTitle: col.tasks.length === 0 ? 'Add task…' : 'Add task, mark all done or clear…',
+        countActionLabel: `${col.tasks.length} tasks in ${col.name}${columnLevel(col) === "max" ? `, over the max of ${col.max}` : columnLevel(col) === "warn" ? `, over the warning level of ${col.warn}` : ""}: add a task, set limits, mark all done or clear`,
+        countTitle: [columnLevel(col) === 'max' ? `Over the max of ${col.max}` : columnLevel(col) === 'warn' ? `Over the warning level of ${col.warn}` : '', col.tasks.length === 0 ? 'Add task, set limits…' : 'Add task, set limits, mark all done or clear…'].filter((x) => x !== '').join('. '),
         openActions: () => this.setState({ colDialogFor: col.id }, () => window.requestAnimationFrame(() => document.querySelector(`[data-kb-coladd="${this.uid}"]`)?.focus())),
         gripLabel: `Drag column ${col.name}`,
         deleteLabel: `Delete column ${col.name}`,
@@ -4180,6 +4203,10 @@ class Component extends DCLogic {
       backdrop: (e) => { if (e.target === e.currentTarget) closeCol(); },
       onKey: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeCol(); } },
       hasTasks: dlgCol.tasks.length > 0,
+      warnValue: dlgCol.warn === 0 ? '' : String(dlgCol.warn),
+      maxValue: dlgCol.max === 0 ? '' : String(dlgCol.max),
+      onWarn: (e) => this.commit((b) => setColumnLimit(b, dlgCol.id, 'warn', Math.max(0, Math.floor(Number(e.target.value) || 0)))),
+      onMax: (e) => this.commit((b) => setColumnLimit(b, dlgCol.id, 'max', Math.max(0, Math.floor(Number(e.target.value) || 0)))),
       onAdd: () => this.setState({ colDialogFor: null }, () => this.createTask(dlgCol.id, '', true)),
       onDone: () => {
         const kind = this.pickEffect('complete');

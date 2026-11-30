@@ -614,3 +614,23 @@ test("Flip orientation (☰ menu) stacks the columns as rows, remembered in this
   flip().pick();
   expect(c.renderVals().boardClass).toBe("kb-board");
 });
+
+test("column limits: parsed from the heading comment, styled amber/red, set from the column dialog", () => {
+  const md = "# B\n\n## Doing <!-- warn: 1, max: 2 -->\n\n### a\n- id: t-01\n- history:\n  - Doing @ 2026-11-19T09:00:00Z\n\n### b\n- id: t-02\n- history:\n  - Doing @ 2026-11-19T09:00:00Z\n";
+  const board = parseBoard(md);
+  expect(board.columns[0]).toMatchObject({ name: "Doing", warn: 1, max: 2 });
+  expect(serializeBoard(board)).toContain("## Doing <!-- warn: 1, max: 2 -->\n");
+  expect(() => parseBoard(md.replace("max: 2", "max: lots"))).toThrow("warn: 3, max: 5");
+  const { make, store } = load("", {});
+  const c = make();
+  c.commit(() => board);
+  const cls = () => c.renderVals().columns[0].colClass;
+  expect(cls()).toBe("kb-col kb-col-warn");                 // 2 tasks > warn 1
+  c.setState({ colDialogFor: "c1" });
+  c.renderVals().colDialog.onMax({ target: { value: "1" } });
+  expect(cls()).toBe("kb-col kb-col-max");                  // 2 > max 1
+  c.renderVals().colDialog.onWarn({ target: { value: "" } });
+  c.renderVals().colDialog.onMax({ target: { value: "" } });
+  expect(cls()).toBe("kb-col");
+  expect(serializeBoard(c.state.board)).toContain("## Doing\n");
+});
