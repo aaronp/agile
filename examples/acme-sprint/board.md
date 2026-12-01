@@ -1,6 +1,6 @@
 ---
 version: 1
-theme: paper
+theme: ballpit
 effects.complete: random
 ---
 # Acme · Sprint 14

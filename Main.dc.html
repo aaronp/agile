@@ -250,6 +250,17 @@ button.kb-col-count:disabled{cursor:default}
 .kb-menu{position:absolute;z-index:30;top:calc(100% + 6px);right:0;min-width:220px;display:flex;flex-direction:column;padding:6px;border-radius:calc(var(--radius) + 4px);background:var(--panel);color:var(--panel-fg);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.22)}
 .kb-menu-item{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:8px 10px;border:0;border-radius:var(--radius);background:transparent;cursor:pointer;text-align:left}
 .kb-menu-item:hover,.kb-menu-item:focus-visible{background:var(--control)}
+.kb-menu-item>span{white-space:nowrap}
+.kb-sub{position:relative}
+.kb-sub-menu{display:none;top:-7px;right:calc(100% + 6px);min-width:180px}
+.kb-sub-menu::after{content:"";position:absolute;top:0;bottom:0;left:100%;width:8px}
+.kb-sub:hover>.kb-sub-menu,.kb-sub:focus-within>.kb-sub-menu{display:flex}
+.kb-sub:hover>.kb-menu-item{background:var(--control)}
+.kb-menu-item[aria-checked]{align-items:center}
+.kb-switch{position:relative;flex:none;width:30px;height:18px;border-radius:9px;background:var(--line);transition:background .15s}
+.kb-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+[aria-checked="true"]>.kb-switch{background:var(--accent)}
+[aria-checked="true"]>.kb-switch::after{transform:translateX(12px)}
 a.kb-menu-item{color:inherit;text-decoration:none}
 .kb-menu-badge{justify-content:center}
 .kb-menu-badge img,.kb-badge-preview img{display:block;max-width:100%}
@@ -312,11 +323,6 @@ a.kb-menu-item{color:inherit;text-decoration:none}
         <span>Filter</span>
         <sc-if value="{{hasActiveFilters}}" hint-placeholder-val="{{ false }}"><span class="kb-count">{{activeFilterCount}}</span></sc-if>
       </button>
-      <div class="kb-seg" role="group" aria-label="View">
-        <sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
-          <button class="kb-seg-btn" aria-pressed="{{m.pressed}}" onClick="{{m.pick}}">{{m.label}}</button>
-        </sc-for>
-      </div>
       <div class="kb-seg" role="group" aria-label="History">
         <button class="kb-seg-btn kb-undo" aria-label="Undo" title="Undo (Ctrl/⌘ Z)" disabled="{{undoDisabled}}" onClick="{{undo}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg></button>
         <button class="kb-seg-btn kb-undo" aria-label="Redo" title="Redo (Ctrl/⌘ Shift Z)" disabled="{{redoDisabled}}" onClick="{{redo}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"></path><path d="M20 9H9a5 5 0 0 0 0 10h3"></path></svg></button>
@@ -329,8 +335,18 @@ a.kb-menu-item{color:inherit;text-decoration:none}
           <div class="kb-menu" role="menu">
             <button class="kb-menu-item kb-menu-badge" role="menuitem" title="Badge: settings, download or copy" onClick="{{openBadge}}"><img src="{{badgeSrc}}" alt="{{badgeAlt}}"></button>
             <hr class="kb-menu-sep">
+            <div class="kb-sub">
+              <button class="kb-menu-item" role="menuitem" aria-haspopup="menu"><span>View</span><small>{{modeLabel}} ›</small></button>
+              <div class="kb-menu kb-sub-menu" role="menu" aria-label="View">
+                <sc-for list="{{modes}}" as="m" hint-placeholder-count="4">
+                  <sc-if value="{{m.sepBefore}}" hint-placeholder-val="{{ false }}"><hr class="kb-menu-sep"></sc-if>
+                  <button class="kb-menu-item" role="menuitemradio" aria-checked="{{m.pressed}}" onClick="{{m.pick}}"><span>{{m.label}}</span><small>{{m.mark}}</small></button>
+                </sc-for>
+              </div>
+            </div>
             <sc-for list="{{menuItems}}" as="mi" hint-placeholder-count="5">
-              <button class="kb-menu-item" role="menuitem" onClick="{{mi.pick}}"><span>{{mi.label}}</span><small>{{mi.hint}}</small></button>
+              <sc-if value="{{mi.isToggle}}" hint-placeholder-val="{{ false }}"><button class="kb-menu-item" role="menuitemcheckbox" aria-checked="{{mi.on}}" title="{{mi.hint}}" onClick="{{mi.pick}}"><span>{{mi.label}}</span><span class="kb-switch" aria-hidden="true"></span></button></sc-if>
+              <sc-if value="{{mi.isPlain}}" hint-placeholder-val="{{ true }}"><button class="kb-menu-item" role="menuitem" onClick="{{mi.pick}}"><span>{{mi.label}}</span><small>{{mi.hint}}</small></button></sc-if>
             </sc-for>
             <hr class="kb-menu-sep">
             <a class="kb-menu-item" role="menuitem" href="https://github.com/aaronp/agile" target="_blank" rel="noopener noreferrer" onClick="{{closeMenu}}"><span>Repo</span><small>GitHub</small></a>
@@ -3072,7 +3088,7 @@ function migrateV1(md) {
 }
 const STORAGE_THEME_LEGACY = 'kb-theme:v1';
 const STORAGE_EFFECTS_LEGACY = 'kb-effects:v1';
-const MODES = [{ id: 'board', label: 'Board' }, { id: 'split', label: 'Split' }, { id: 'archive', label: 'Archive' }, { id: 'source', label: 'Markdown' }];
+const MODES = [{ id: 'board', label: 'Board' }, { id: 'split', label: 'Split' }, { id: 'source', label: 'Markdown' }, { id: 'archive', label: 'Archive' }];
 /** How each mode is spelled in ?view=. */
 const VIEW_PARAM = { board: 'board', split: 'split', archive: 'archive', source: 'markdown' };
 /** Files and URLs opened from the Open dialog, newest first: { name, url } or { name, md } (a file's text, since its handle can't be stored). */
@@ -4252,7 +4268,8 @@ class Component extends DCLogic {
       ownerOptions: allOwners.map((o) => ({ label: o === '' ? 'Unassigned' : o, pressed: s.ownerFilter.includes(o), toggle: () => this.setState({ ownerFilter: toggleIn(s.ownerFilter, o) }) })),
       clearFilters: () => this.setState({ query: '', tagFilter: [], ownerFilter: [] }),
 
-      modes: MODES.map((m) => ({ label: m.label, pressed: s.mode === m.id, pick: () => this.setState({ mode: m.id }) })),
+      modes: MODES.map((m) => ({ label: m.label, pressed: s.mode === m.id, mark: s.mode === m.id ? '✓' : '', sepBefore: m.id === 'archive', pick: () => this.setState({ mode: m.id, menuOpen: false }) })),
+      modeLabel: MODES.find((m) => m.id === s.mode).label,
       showBoard: s.mode === 'board' || s.mode === 'split',
       showSource: s.mode === 'split' || s.mode === 'source',
       showArchive: s.mode === 'archive',
@@ -4416,12 +4433,12 @@ class Component extends DCLogic {
         { label: 'New', hint: 'Blank board', run: () => this.newBoard() },
         { label: 'Open…', hint: 'File, URL or recent', run: () => this.setState({ openOpen: true, openError: null, pickerOpen: false }) },
         { label: 'Save', hint: this.writable !== null ? `Writes ${this.writable.split('/').pop()}` : 'Ctrl/⌘ S', run: () => this.save() },
-        ...(this.writable === null ? [] : [{ label: `${this.autosave ? '✓' : '○'} Autosave`, hint: this.autosave ? 'On: writes each change' : 'Off', run: () => this.toggleAutosave() }]),
+        ...(this.writable === null ? [] : [{ label: 'Autosave', on: this.autosave, hint: this.autosave ? 'On: writes each change' : 'Off', run: () => this.toggleAutosave() }]),
         { label: 'Download', hint: this.fileName(), run: () => this.notify(`Downloaded ${this.download()}`) },
         { label: 'Copy link', hint: 'Board in the URL', run: () => this.copyLink() },
         { label: 'Style', hint: theme.name, run: () => this.setState({ pickerOpen: true }) },
         { label: 'Flip orientation', hint: s.rows ? 'Rows: top to bottom' : 'Columns: left to right', run: () => this.toggleRows() },
-      ].map((m) => ({ label: m.label, hint: m.hint, pick: () => { this.setState({ menuOpen: false }); m.run(); } })),
+      ].map((m) => ({ label: m.label, hint: m.hint, on: m.on === true, isToggle: 'on' in m, isPlain: !('on' in m), pick: () => { this.setState({ menuOpen: false }); m.run(); } })),
       fromSrc: this.src !== null,
       srcName: this.src === null ? '' : this.src.split('/').pop(),
       srcTitle: this.src === null ? '' : `Opened from ${this.src}. Changes aren't saved in this browser: use Save or Download.`,
