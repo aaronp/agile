@@ -634,3 +634,13 @@ test("column limits: parsed from the heading comment, styled amber/red, set from
   expect(cls()).toBe("kb-col");
   expect(serializeBoard(c.state.board)).toContain("## Doing\n");
 });
+
+test("a search word that is exactly a task id shows just that task, with an id badge", () => {
+  const c = load().make();
+  const shown = () => c.renderVals().columns.flatMap((col: any) => col.items.filter((i: any) => i.isTask).map((i: any) => i.id));
+  expect(shown().length).toBeGreaterThan(1);
+  c.renderVals().onQuery({ target: { value: "T-03" } });
+  expect([shown(), c.renderVals().idHit]).toEqual([["t-03"], "t-03"]);
+  c.renderVals().onQuery({ target: { value: "t-0" } });                  // not exact: a plain text search
+  expect(c.renderVals().idHit).toBe(null);
+});

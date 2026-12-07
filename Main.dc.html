@@ -30,6 +30,7 @@ body{margin:0}
 .kb-search input{flex:1;min-width:0;border:0;background:transparent;outline:none;height:100%}
 .kb-search:focus-within{border-color:var(--accent)}
 .kb-search svg{color:var(--muted);flex:none}
+.kb-idhit{flex:none;padding:1px 6px;border-radius:4px;background:var(--accent);color:var(--accent-fg);font:600 11px/16px ui-monospace,monospace}
 .kb-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--control);cursor:pointer;white-space:nowrap}
 .kb-btn:hover{border-color:var(--muted)}
 .kb-btn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
@@ -317,6 +318,7 @@ a.kb-menu-item{color:inherit;text-decoration:none}
       <div class="kb-search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
         <input type="search" placeholder="Search title, description, owner, tags" aria-label="Search tasks" value="{{query}}" onChange="{{onQuery}}">
+        <sc-if value="{{idHit}}" hint-placeholder-val="{{ false }}"><span class="kb-idhit" title="{{idHitTitle}}">id</span></sc-if>
       </div>
       <button class="kb-btn" aria-expanded="{{filterOpen}}" onClick="{{toggleFilter}}">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
@@ -1594,8 +1596,9 @@ function deleteColumn(board, colId) {
   return withColumns(board, board.columns.filter((c) => c.id !== colId));
 }
 
-/** Filter = { query: string, tags: string[], owners: string[] ('' = unassigned) }. Tags match any-of. */
+/** Filter = { query: string, tags: string[], owners: string[] ('' = unassigned), id?: string }. Tags match any-of. An id shows just that task. */
 function taskMatches(task, filter) {
+  if (filter.id) return task.id === filter.id;
   const words = filter.query.trim().toLowerCase().split(/\s+/).filter((w) => w !== '');
   if (words.length > 0) {
     const hay = [task.title, task.description, task.dod, task.owner, ...task.tags].join('\n').toLowerCase();
@@ -3898,10 +3901,13 @@ class Component extends DCLogic {
     const theme = this.shownTheme();
     const settings = s.board.settings.themes[theme.id];
     const board = s.timeAt === null ? s.board : boardAt(s.board, s.timeAt); // the past is shown read-only
-    const filter = { query: s.query, tags: s.tagFilter, owners: s.ownerFilter };
+    const everyTask = allTasks(board);
+    // A search word that is exactly a task id shows just that task.
+    const queryWords = s.query.trim().toLowerCase().split(/\s+/);
+    const idHit = everyTask.find((t) => queryWords.includes(t.id.toLowerCase()))?.id ?? null;
+    const filter = { query: s.query, tags: s.tagFilter, owners: s.ownerFilter, id: idHit };
     const drag = s.drag !== null && s.drag.active ? s.drag : null;
 
-    const everyTask = allTasks(board);
     const allTags = [...new Set(everyTask.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b));
     const allOwners = [...new Set(everyTask.map((t) => t.owner))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
     const tagStyle = (tag) => `background: oklch(var(--tag-l) var(--tag-c) ${hueOf(tag)}); color: var(--tag-fg)`;
@@ -4258,6 +4264,7 @@ class Component extends DCLogic {
       onTitleBlur: () => this.endField('board.title'),
 
       query: s.query,
+      idHit, idHitTitle: idHit === null ? '' : `Showing just ${idHit}`,
       onQuery: (e) => this.setState({ query: e.target.value }),
       filterOpen: s.filterOpen,
       toggleFilter: () => this.setState({ filterOpen: !s.filterOpen }),
